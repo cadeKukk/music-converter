@@ -139,6 +139,40 @@ Visible artwork, booklets, and other files are copied unchanged. Playlist/CUE re
 
 The source package is portable **after its dependencies are installed**; it is not a standalone EXE. Python and FFmpeg binaries are not bundled. Optional FFmpeg executables can be placed in `tools/` or `tools/bin/` instead of PATH.
 
+## How the pieces fit
+
+The double-click controls are thin wrappers: each one runs `manage.py` with one action. `manage.py` starts `converter.py` as a background process with no window, and talks to it only through files in `Music Inbox/.converter/`.
+
+```mermaid
+flowchart LR
+    L["Double-click controls<br/>.command on Mac, .cmd on Windows"] -->|"check, start, stop, status,<br/>enable-login, disable-login"| M["manage.py"]
+    M -->|"start: launch in the background"| C["converter.py<br/>rescans Music Inbox, 1 s apart"]
+    C -->|"encode, decode, probe"| F["FFmpeg and FFprobe"]
+    C -->|"holds while running"| K[".converter/watcher.lock"]
+    M -.->|"status: is the lock taken?"| K
+    M -->|"stop: create"| S[".converter/stop.request"]
+    S -.->|"checked before each file<br/>and during each FFmpeg run"| C
+    M -->|"enable-login: write"| A["Mac: LaunchAgent in ~/Library/LaunchAgents<br/>Windows: shortcut in the Startup folder"]
+    A -->|"at next login"| C
+```
+
+- **Running or not** is decided by the lock: Status tries to take `watcher.lock`, and if it can't, a converter holds it. The same lock stops a second converter from starting on the same inbox.
+- **Stop** creates `stop.request`. The converter checks for it before each file and every 0.2 s while FFmpeg runs, ends any FFmpeg run in progress (that FLAC is kept), and exits. `manage.py` waits up to 15 seconds for the lock to be released.
+- **Login startup** adds a LaunchAgent (`RunAtLoad`) on macOS or a minimized Startup-folder shortcut on Windows, named from a hash of the application folder's path, so two copies of the app in different folders don't clash.
+
+| Path | What it is |
+| --- | --- |
+| `converter.py` | The watcher: finds FLACs, converts and verifies each one, copies the other files, names album folders. `--once` runs one pass; `--check` checks FFmpeg and the MP3 encoder. |
+| `manage.py` | Start, stop, status, setup check and login startup. What the double-click controls call. |
+| `runtime.py` | Shared by both: the application and inbox paths, the single-instance lock, and where to find FFmpeg (`tools/`, `tools/bin/`, PATH, then Homebrew's folders on Mac). |
+| `*.command`, `*.cmd` | The six double-click controls for macOS and Windows. |
+| `Music Inbox/` | The drop folder. `.converter/` inside it holds the logs, the lock, the stop request and `folder-names.json`. Ignored by Git apart from `.gitkeep`. |
+| `docs/` | The Mac and Windows setup guides, `make_demo_inbox.py`, and the screenshots above. |
+| `tests/test_converter.py` | Eight integration tests that run real FFmpeg on generated tones in temporary folders. |
+| `.github/workflows/test.yml` | Runs those tests on Windows and macOS (Python 3.13) on every push and pull request. |
+
+Python's standard library is all the code needs; there is nothing to `pip install`.
+
 ## Command line and development
 
 From the application folder (use `python3` on macOS, or `py -3` on Windows):
