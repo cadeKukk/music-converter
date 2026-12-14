@@ -144,16 +144,16 @@ The source package is portable **after its dependencies are installed**; it is n
 The double-click controls are thin wrappers: each one runs `manage.py` with one action. `manage.py` starts `converter.py` as a background process with no window, and talks to it only through files in `Music Inbox/.converter/`.
 
 ```mermaid
-flowchart LR
+flowchart TD
     L["Double-click controls<br/>.command on Mac, .cmd on Windows"] -->|"check, start, stop, status,<br/>enable-login, disable-login"| M["manage.py"]
     M -->|"start: launch in the background"| C["converter.py<br/>rescans Music Inbox, 1 s apart"]
-    C -->|"encode, decode, probe"| F["FFmpeg and FFprobe"]
-    C -->|"holds while running"| K[".converter/watcher.lock"]
-    M -.->|"status: is the lock taken?"| K
     M -->|"stop: create"| S[".converter/stop.request"]
-    S -.->|"checked before each file<br/>and during each FFmpeg run"| C
+    M -.->|"status: is the lock taken?"| K[".converter/watcher.lock"]
     M -->|"enable-login: write"| A["Mac: LaunchAgent in ~/Library/LaunchAgents<br/>Windows: shortcut in the Startup folder"]
+    S -.->|"checked before each file<br/>and during each FFmpeg run"| C
     A -->|"at next login"| C
+    C -->|"holds while running"| K
+    C -->|"encode, decode, probe"| F["FFmpeg and FFprobe"]
 ```
 
 - **Running or not** is decided by the lock: Status tries to take `watcher.lock`, and if it can't, a converter holds it. The same lock stops a second converter from starting on the same inbox.
